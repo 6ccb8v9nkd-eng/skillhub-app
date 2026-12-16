@@ -41,7 +41,7 @@
 
   if(!document.querySelector('script[data-sh-auth-recovery]')){
     const ar=document.createElement('script');
-    ar.src='./hotfix-auth-recovery-20261012.js?v=20261015_1';
+    ar.src='./hotfix-auth-recovery-20261012.js?v=20261216_recovery_v2';
     ar.dataset.shAuthRecovery='1';
     document.head.appendChild(ar);
   }
