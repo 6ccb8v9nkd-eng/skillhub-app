@@ -1,4 +1,4 @@
-const CACHE='skillhub-20261126-arcade-v11';
+const CACHE='skillhub-20261216-login-fix-v1';
 const SHELL=[
   './',
   './index.html',
