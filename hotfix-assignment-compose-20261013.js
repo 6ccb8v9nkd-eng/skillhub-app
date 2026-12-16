@@ -119,8 +119,12 @@
 
   window.saveAssignment=async function(){
     if(!pick){toast('Сначала выберите тренировку');return}
-    let rec=String(document.getElementById('asUsers')?.value||'ALL').split(',').map(norm).filter(Boolean);if(!rec.length)rec=['ALL'];
-    if(S.profile.role!=='tech_admin'&&rec.includes('ALL'))rec=scopeEmployees().map(x=>x.login);
+    let rec=String(document.getElementById('asUsers')?.value||'').split(',').map(norm).filter(Boolean);
+    if(!rec.length){toast('Выберите сотрудников');return}
+    if(S.profile.role!=='tech_admin'&&rec.includes('all'))rec=scopeEmployees().map(x=>norm(x.login));
+    else rec=rec.map(x=>x==='all'?'ALL':x);
+    rec=[...new Set(rec)];
+    if(!rec.length){toast('В доступной команде нет сотрудников');return}
     if(S.profile.role!=='tech_admin'){
       const ok=new Set(scopeEmployees().map(x=>String(x.login)));
       if(rec.some(x=>!ok.has(x))){toast(S.profile.role==='rs'?'Можно назначать только сотрудникам своего сектора':'Можно назначать только своей команде');return}
