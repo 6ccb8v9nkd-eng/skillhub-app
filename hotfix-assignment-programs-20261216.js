@@ -51,7 +51,7 @@
       selected.map((x,i)=>'<li><span><b>'+safe(x.title)+'</b><small>'+safe(label(x.section))+(x.topic?' · '+safe(x.topic):'')+'</small></span><button type="button" aria-label="Убрать из программы" onclick="shMixedRemove('+i+')">×</button></li>').join('')+'</ol>':
       '<div class="sh-mix-empty">Выбирайте отдельные задания из разных банковских продуктов, Hard, Soft и скорости печати. Для программы нужно минимум два.</div>';
     if(btn){
-      btn.disabled=saving||bundle&&selected.length<2;
+      btn.disabled=saving||(bundle?selected.length<2:!String(document.getElementById('asTitle')?.value||'').trim());
       if(bundle)btn.textContent=saving?'Сохраняем программу…':'Назначить всю программу';
       else btn.textContent='Назначить и уведомить';
     }
