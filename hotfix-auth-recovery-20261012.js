@@ -36,13 +36,20 @@
     }catch(e){console.warn('SkillHub auth recovery: fresh client skipped',e)}
   }
 
-  async function finishLogin(){
-    try{return await afterAuth()}
-    catch(e){
-      if(!transient(e)&&!stale(e))throw e;
-      await new Promise(r=>setTimeout(r,450));
-      return await afterAuth();
+  function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+  async function finishLogin(userHint,tokenHint){
+    // A successful sign-in must not be discarded just because the first
+    // profile fetch encountered a transient network/cold-start error.
+    let err;
+    for(let i=0;i<3;i++){
+      try{return await afterAuth(userHint,tokenHint)}
+      catch(e){
+        err=e;
+        if(!transient(e)||i===2)break;
+        await wait(i===0?800:1800);
+      }
     }
+    throw err;
   }
 
   window.submitAuth=async function(){
@@ -52,33 +59,49 @@
     const pin=String(el('pinInput')?.value||'');
     const errBox=el('loginError'),btn=el('authBtn');
     if(errBox)errBox.textContent='';
-    if(!login||pin.length<6){if(errBox)errBox.textContent='Введите логин и PIN минимум из 6 символов.';return}
-
+    if(!login||pin.length<6){
+      if(errBox)errBox.textContent='Введите логин и PIN минимум из 6 символов.';
+      return;
+    }
     const oldText=btn?.textContent||'Войти';
-    if(btn){btn.disabled=true;btn.textContent='Входим…'}
+    if(btn){btn.disabled=true;btn.textContent='Проверяем соединение…'}
 
     try{
-      // A login button click means the old local session is no longer authoritative.
-      // Recreate the client without its stale refresh token, then establish a clean session.
-      freshClient();
+      // Do not wipe a valid locally persisted session on EVERY sign-in attempt.
+      if(!S.sb&&typeof initClient==='function'&&!initClient())throw new Error('Не удалось инициализировать подключение');
       const email=typeof emailFor==='function'?emailFor(login):login;
-      let r=await S.sb.auth.signInWithPassword({email,password:pin});
-      if(r?.error&&stale(r.error)){
-        freshClient();
-        r=await S.sb.auth.signInWithPassword({email,password:pin});
+      let signed=null;
+      for(let attempt=0;attempt<3;attempt++){
+        let r;
+        try{r=await S.sb.auth.signInWithPassword({email,password:pin})}
+        catch(e){
+          if(!transient(e)||attempt===2)throw e;
+          await wait(attempt===0?700:1600);continue;
+        }
+        if(r?.error){
+          if(stale(r.error)&&attempt===0){freshClient();await wait(250);continue}
+          if(transient(r.error)&&attempt<2){await wait(attempt===0?700:1600);continue}
+          throw r.error;
+        }
+        signed=r.data||null;
+        break;
       }
-      if(r?.error)throw r.error;
-      await finishLogin();
+      if(!signed?.session&&!signed?.user)throw new Error('Не удалось получить подтверждение входа');
+      if(btn)btn.textContent='Загружаем профиль…';
+      await finishLogin(signed?.user||signed?.session?.user||null,signed?.session?.access_token||null);
     }catch(e){
       let m=msgText(e);
       const low=m.toLowerCase();
-      if(low.includes('invalid login'))m='Неверный логин или PIN.';
-      else if(stale(e))m='Старая сессия браузера была сброшена. Нажмите «Войти» ещё раз.';
-      else if(transient(e))m='Не удалось загрузить данные с этого браузера. Обновите страницу и повторите вход.';
-      if(errBox)errBox.textContent=m||'Не удалось войти';
-      console.warn('SkillHub auth recovery: login failed',e);
+      if(low.includes('invalid login')||low.includes('invalid credentials'))m='Неверный логин или PIN.';
+      else if(stale(e))m='Старая сессия истекла. Нажмите «Войти» повторно.';
+      else if(transient(e))m='Нет связи с сервером SkillHub. Проверьте соединение, отключите VPN при необходимости и нажмите «Войти» ещё раз. PIN менять не нужно.';
+      if(errBox)errBox.textContent=m||'Не удалось выполнить вход.';
+      console.warn('SkillHub: login attempt failed',e);
     }finally{
-      if(btn&&!(el('loginView')?.classList.contains('hidden'))){btn.disabled=false;btn.textContent=oldText}
+      if(btn&&!(el('loginView')?.classList.contains('hidden'))){
+        btn.disabled=false;
+        btn.textContent=oldText;
+      }
     }
   };
 
