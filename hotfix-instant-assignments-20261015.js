@@ -43,13 +43,28 @@
       .sh-stable-loading{border:1px solid var(--line,#2d363e);background:var(--panel,#161b1f);border-radius:18px;padding:18px;color:var(--muted,#8f979e)}
       @media(max-width:720px){.sh-stable-choice-grid{grid-template-columns:1fr}.sh-stable-choice{min-height:140px;padding:17px}.sh-stable-subhead{align-items:center}.sh-stable-subhead h2{font-size:19px}.sidebar>.side-brand{display:none!important}.mobile-brand{display:flex!important}}
     `;
+    s.textContent+="\n       .sh-as-manager-actions{display:flex;flex-wrap:wrap;gap:8px}.sh-as-program-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:13px;margin:10px 0 16px}.sh-as-program-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.sh-as-program-head h3{margin:5px 0;font-size:18px}.sh-as-program-eyebrow{font-size:10px;letter-spacing:1px;font-weight:850;color:var(--primary)}.sh-as-program-count{white-space:nowrap;color:var(--primary);font-size:12px;font-weight:750}.sh-as-program-items{display:grid;gap:4px}.sh-as-program-step{display:flex;align-items:center;gap:10px}.sh-as-program-step .assignment{flex:1;min-width:0}.sh-as-program-num{border:1px solid var(--line);border-radius:8px;min-width:27px;height:27px;display:grid;place-items:center;font-size:12px;font-weight:900;color:var(--primary)}.sh-as-singles-title{font-size:14px;font-weight:900;margin:18px 0 8px}.sh-as-program-step .assignment .meta{overflow-wrap:anywhere}@media(max-width:620px){.sh-as-manager-actions{width:100%}.sh-as-manager-actions button{flex:1}.sh-as-program-head{align-items:flex-start}} \n";
     document.head.appendChild(s);
   }
 
   function learningHtml(){
-    const rows=arr(state()?.assignments);
-    const list=rows.map(x=>`<div class="assignment"><div><b>${esc(x.title||'Тренировка')}</b><div class="meta">${x.section?esc(sectionName(x.section)):''}${x.topic?' · '+esc(x.topic):''}${x.due?' · до '+esc(x.due):''} · ${esc(arr(x.recipients).join(', '))}</div></div><div class="actions">${Number(x.target)>0?`<span class="pill">${Number(x.target)}%+</span>`:''}<button class="btn danger" onclick="deleteAssignment('${js(x.id)}')">Удалить</button></div></div>`).join('');
-    return `<div class="sh-stable-learning"><div class="toolbar"><span class="muted small">${rows.length} назначений</span><div><button class="btn primary" onclick="openAssignmentEditor()">+ Назначить тренировку</button></div></div><div class="card">${list||'<div class="muted">Назначений пока нет.</div>'}</div></div>`;
+    const rows=arr(state()?.assignments), groups=new Map(), singles=[];
+    rows.forEach(x=>{
+      if(x.group_id){
+        const id=String(x.group_id);
+        if(!groups.has(id))groups.set(id,[]);
+        groups.get(id).push(x);
+      }else singles.push(x);
+    });
+    const rowHtml=x=>'<div class="assignment"><div><b>'+esc(x.title||'Тренировка')+'</b><div class="meta">'+(x.section?esc(sectionName(x.section)):'')+(x.topic?' · '+esc(x.topic):'')+(x.due?' · до '+esc(x.due):'')+'</div></div><div class="actions">'+(Number(x.target)>0?'<span class="pill">'+Number(x.target)+'%+</span>':'')+'<button class="btn danger" onclick="deleteAssignment(\''+js(x.id)+'\')">Удалить</button></div></div>';
+    const bundles=[...groups.values()].map(items=>{
+      items.sort((a,b)=>(a.group_order||0)-(b.group_order||0));
+      const first=items[0],name=first.group_title||'Программа обучения';
+      const rec=arr(first.recipients);
+      return '<div class="sh-as-program-card"><div class="sh-as-program-head"><div><span class="sh-as-program-eyebrow">📚 ПРОГРАММА · '+items.length+' ЗАДАНИЙ</span><h3>'+esc(name)+'</h3><div class="meta">'+esc(rec.join(', '))+(first.due?' · до '+esc(first.due):'')+'</div></div><span class="sh-as-program-count">'+items.length+' шага</span></div><div class="sh-as-program-items">'+items.map((x,i)=>'<div class="sh-as-program-step"><span class="sh-as-program-num">'+(i+1)+'</span>'+rowHtml(x)+'</div>').join('')+'</div></div>';
+    }).join('');
+    const list=singles.map(rowHtml).join('');
+    return '<div class="sh-stable-learning"><div class="toolbar"><span class="muted small">'+singles.length+' отдельных · '+groups.size+' программ</span><div class="sh-as-manager-actions"><button class="btn secondary" onclick="openAssignmentEditor()">+ Отдельное задание</button><button class="btn primary" onclick="openAssignmentEditor({mode:\'program\'})">+ Собрать программу</button></div></div><div class="card">'+(bundles||list?bundles+(singles.length?'<div class="sh-as-singles-title">Отдельные задания</div>'+list:''):'<div class="muted">Назначений пока нет.</div>')+'</div></div>';
   }
 
   function shellHtml(){
@@ -57,7 +72,7 @@
       <section id="shAsHomeStable">
         <div class="sh-stable-assign-head"><h2>Что назначаем?</h2><p>Тренировки и итоговая проверка разделены и открываются независимо.</p></div>
         <div class="sh-stable-choice-grid">
-          <button class="sh-stable-choice" type="button" onclick="shAssignmentsOpen('learning')"><div><div class="sh-stable-choice-icon">📚</div><h3>Курсы и тренировки</h3><p>Назначить Hard, Soft, ручную тренировку или скорость печати.</p></div><div class="sh-stable-choice-foot"><span>Открыть назначения</span><span>→</span></div></button>
+          <button class="sh-stable-choice" type="button" onclick="shAssignmentsOpen('learning')"><div><div class="sh-stable-choice-icon">📚</div><h3>Курсы и тренировки</h3><p>Назначить одну тренировку или программу из Soft, Hard, банковских продуктов и скорости печати.</p></div><div class="sh-stable-choice-foot"><span>Открыть назначения</span><span>→</span></div></button>
           <button class="sh-stable-choice" type="button" onclick="shAssignmentsOpen('monthly')"><div><div class="sh-stable-choice-icon">✓</div><h3>Итоговая проверка за месяц</h3><p>Назначение, текущий статус и результаты аттестации.</p></div><div class="sh-stable-choice-foot"><span>Открыть проверку</span><span>→</span></div></button>
         </div>
       </section>
