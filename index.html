@@ -218,6 +218,7 @@ document.addEventListener('keydown',function(e){if(overlay&&e.key==='Escape'){e.
    const a=state(),home=document.getElementById('page-home'),bell=document.getElementById('page-notifications');
    if(!home)return;
    if(a?.profile?.role!=='employee'||!a.profile.login){home.querySelector('#shMyAssignments')?.remove();bell?.querySelector('#shMyAssignmentsShortcut')?.remove();return}
+   if(a.currentPage==='home'&&typeof window.shRefreshAssignmentAi==='function')window.shRefreshAssignmentAi();
    const view=build(a.assignments,a.profile.login,x=>{try{return typeof assignmentCompletedForUser==='function'&&assignmentCompletedForUser(x,a.profile.login,a.attempts||[])}catch(_){return false}});
    let panel=home.querySelector('#shMyAssignments');
    if(!panel){panel=document.createElement('section');panel.id='shMyAssignments';home.prepend(panel)}
@@ -260,7 +261,8 @@ document.addEventListener('keydown',function(e){if(overlay&&e.key==='Escape'){e.
  const groups=new Map(), singles=[];
  for(const a of Array.isArray(rows)?rows:[]){
   if(!a||a.status!=='active'||!Array.isArray(a.recipients)||!a.recipients.some(r=>r==='ALL'||String(r).trim().toLowerCase()===String(login).trim().toLowerCase()))continue;
-  const item={...a,done:!!completed(a)};
+  const last=Array.isArray(S.manualAnswers)&&a.content_id?S.manualAnswers.filter(r=>r.login===login&&r.content_id===a.content_id).sort((a,b)=>Number(b.version)-Number(a.version))[0]:null;
+  const item={...a,done:!!completed(a),pending:last?.status==='submitted'&&Date.parse(last.created_at||0)>=Date.parse(a.created_at||0),revision:last?.status==='revision_requested'};
   if(a.group_id){if(!groups.has(a.group_id))groups.set(a.group_id,[]);groups.get(a.group_id).push(item)}else singles.push(item);
  }
  const programs=[...groups.values()].map(items=>{items.sort((a,b)=>(Number(a.group_order)||0)-(Number(b.group_order)||0)||String(a.id).localeCompare(String(b.id)));return {id:items[0].group_id,title:items[0].group_title||'Программа обучения',due:items.map(x=>x.due).filter(Boolean).sort()[0]||'',created:items[0].created_at||'',items,done:items.filter(x=>x.done).length}});
@@ -271,11 +273,126 @@ document.addEventListener('keydown',function(e){if(overlay&&e.key==='Escape'){e.
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v).split('-').reverse().join('.'):String(v||'');
  const section=s=>({soft:'Soft Skills',hard:'Hard Skills',typing:'Скорость печати',needs:'Потребность'}[s]||s||'');
- const row=(x,i)=>`<div class="sh-my-ass-row"><span class="sh-my-ass-number">${x.done?'✓':i+1}</span><div class="sh-my-ass-copy"><b>${esc(x.title||'Тренировка')}</b><small>${esc(section(x.section))}${x.topic&&x.topic!==x.title?' · '+esc(x.topic):''}${x.due?' · до '+esc(date(x.due)):''}${Number(x.target)>0?' · цель '+esc(x.target)+'%':''}</small><small class="${x.done?'sh-my-ass-done':x.due&&x.due<today?'sh-my-ass-late':''}">${x.done?'Выполнено':x.due&&x.due<today?'Просрочено':'К выполнению'}</small></div>${x.done?'':`<button type="button" class="btn secondary sh-my-ass-start" data-sh-ass-start="${esc(x.id)}">Начать</button>`}</div>`;
+ const row=(x,i)=>`<div class="sh-my-ass-row"><span class="sh-my-ass-number">${x.done?'✓':i+1}</span><div class="sh-my-ass-copy"><b>${esc(x.title||'Тренировка')}</b><small>${esc(section(x.section))}${x.topic&&x.topic!==x.title?' · '+esc(x.topic):''}${x.due?' · до '+esc(date(x.due)):''}${Number(x.target)>0?' · цель '+esc(x.target)+'%':''}</small><small class="${x.done?'sh-my-ass-done':x.due&&x.due<today?'sh-my-ass-late':''}">${x.done?'Выполнено':x.pending?'На проверке у РГ':x.revision?'На доработке':x.due&&x.due<today?'Просрочено':'К выполнению'}</small></div>${x.done?'':`<button type="button" class="btn secondary sh-my-ass-start" data-sh-ass-start="${esc(x.id)}">${x.pending?'Посмотреть':x.revision?'Доработать':'Начать'}</button>`}</div>`;
  const bundles=view.programs.map(p=>`<article class="sh-my-ass-card"><div class="sh-my-ass-heading"><div><small>ПРОГРАММА ОБУЧЕНИЯ</small><h3>${esc(p.title)}</h3><span>${p.due?'Срок: '+esc(date(p.due)):'Без срока'}</span></div><b>${p.done} из ${p.items.length}</b></div><div class="sh-my-ass-track" role="progressbar" aria-valuemin="0" aria-valuemax="${p.items.length}" aria-valuenow="${p.done}" aria-label="Выполнено заданий"><i style="width:${Math.round(p.done/p.items.length*100)}%"></i></div><div>${p.items.map(row).join('')}</div></article>`).join('');
  const singles=view.singles.length?`<article class="sh-my-ass-card"><h3>Отдельные задания</h3>${view.singles.map(row).join('')}</article>`:'';
  return `<div class="sh-my-ass-top"><h2>Мои назначения</h2><button class="btn secondary" type="button" data-sh-ass-refresh>Обновить</button></div>${bundles}${singles||''}${!bundles&&!singles?'<div class="sh-my-ass-card">Активных назначений пока нет.</div>':''}`;
 });
+</script>
+<script id="sh-training-repair-20261217">
+(function installTrainingRepair(){
+ 'use strict';
+ if(window.__shTrainingRepair20261217)return;
+ window.__shTrainingRepair20261217=true;
+ let aiKey='',aiRows=[],aiAt=0,aiBusy=false;
+ const arr=v=>Array.isArray(v)?v:[];
+ const state=()=>typeof S==='undefined'?null:S;
+ const notify=m=>{if(typeof toast==='function')toast(m)};
+ const login=()=>String(state()?.profile?.login||'');
+ const isAi=a=>a?.section==='soft'&&String(a.topic||'')==='Работа с негативом · ИИ';
+ const date=v=>Date.parse(v||'')||0;
+ const completed=(a,l)=>isAi(a)&&aiKey===String(state()?.user?.id||'')&&aiRows.some(r=>r.login===l&&r.case_code==='SOFT-AI-NEG'&&r.completed_at&&date(r.completed_at)>=date(a.created_at));
+ const timed=(p,ms)=>{let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Сервер не ответил вовремя. Проверьте соединение.')),ms)})]).finally(()=>clearTimeout(timer))};
+ async function session(refresh=false){
+  const a=state(),id=a?.user?.id||a?.profile?.id;
+  if(!a?.sb||!id)throw new Error('Войдите в Skill Hub повторно.');
+  const result=await timed(refresh?a.sb.auth.refreshSession():a.sb.auth.getSession(),10000);
+  const x=result?.data?.session;
+  if(result?.error||!x?.access_token||x.user?.id!==id)throw new Error('Сессия истекла. Скопируйте ответ и войдите повторно.');
+  return x;
+ }
+ async function request(path,body,refresh=false){
+  const cfg=currentConfig(),x=await session(refresh),ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),15000);
+  try{
+   const res=await fetch(cfg.url.replace(/\/$/,'')+'/rest/v1/'+path,{method:body===undefined?'GET':'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+x.access_token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:ctrl.signal,cache:'no-store'});
+   if(res.status===401&&!refresh)return request(path,body,true);
+   const data=await res.json().catch(()=>null);
+   if(!res.ok){const e=new Error(data?.message||('Ошибка сервера '+res.status));e.status=res.status;throw e}
+   return data;
+  }finally{clearTimeout(timer)}
+ }
+ async function refreshAi(force=false){
+  const a=state(),id=String(a?.user?.id||'');
+  if(!id||a?.profile?.role!=='employee')return;
+  if(aiKey!==id){aiKey=id;aiRows=[];aiAt=0}
+  if(aiBusy||(!force&&Date.now()-aiAt<30000))return;
+  aiBusy=true;aiAt=Date.now();
+  try{
+   const topics=arr(a.assignments).filter(isAi),first=topics.map(x=>x.created_at).filter(Boolean).sort()[0];
+   if(!first)return;
+   const path='soft_ai_sessions?select=login,case_code,completed_at&user_id=eq.'+encodeURIComponent(id)+'&case_code=eq.SOFT-AI-NEG&completed_at=gte.'+encodeURIComponent(first)+'&review=not.is.null&order=completed_at.desc&limit=1000';
+   const rows=await request(path);
+   if(String(state()?.user?.id||'')!==id)return;
+   aiRows=arr(rows);
+   if(state()?.currentPage==='home'&&typeof renderHome==='function')renderHome();
+  }catch(e){console.warn('SkillHub AI progress refresh:',e.message)}finally{aiBusy=false}
+ }
+ window.shRefreshAssignmentAi=refreshAi;
+ function wrap(){
+  const base=window.assignmentCompletedForUser;
+  if(typeof base==='function'&&!base.__shAiProgress){
+   const f=function(a,l){if(completed(a,l))return true;return base.apply(this,arguments)};
+   f.__shAiProgress=true;window.assignmentCompletedForUser=f;try{assignmentCompletedForUser=f}catch(_){}
+  }
+  refreshAi();
+ }
+ const pending=new Set();
+ const draftKey=id=>'sh_manual_draft_'+String(state()?.user?.id||'')+'_'+id;
+ const currentInput=()=>document.getElementById('manualAnswerInput');
+ const currentButton=id=>Array.from(document.querySelectorAll('button[onclick]')).find(b=>String(b.getAttribute('onclick')).includes("submitManualAnswer('"+id+"')"));
+ function storeDraft(id,text){try{sessionStorage.setItem(draftKey(id),text)}catch(_){}}
+ function clearDraft(id){try{sessionStorage.removeItem(draftKey(id))}catch(_){}}
+ async function submit(id){
+  const a=state(),input=currentInput(),btn=currentButton(id),answer=String(input?.value||'').trim();
+  if(a?.profile?.role!=='employee'||!input||pending.has(id))return;
+  if(answer.length<3){notify('Напишите ответ');return}
+  const owner=a.user?.id,old=btn?.textContent||'Отправить на проверку';
+  pending.add(id);storeDraft(id,input.value);
+  if(btn){btn.disabled=true;btn.textContent='Отправляем…'}
+  try{
+   let row;
+   try{const data=await request('rpc/submit_manual_answer',{p_content_id:id,p_answer:answer});row=Array.isArray(data)?data[0]:data}
+   catch(e){
+    // A previous request may have committed even if the response was lost.
+    // Read the existing row rather than blindly submitting again.
+    if(!/ALREADY_PENDING|ALREADY_ACCEPTED|abort|network|fetch|вовремя/i.test(String(e.message)))throw e;
+    const rows=await request('manual_answers?select=*&user_id=eq.'+encodeURIComponent(owner)+'&content_id=eq.'+encodeURIComponent(id)+'&order=version.desc&limit=1');
+    row=arr(rows)[0];
+    if(!row||!['submitted','accepted'].includes(row.status)||row.answer!==answer)throw e;
+   }
+   if(!row?.id||row.user_id!==owner)throw new Error('Сохранение не подтверждено. Текст ответа сохранён в черновике.');
+   if(state()?.user?.id!==owner)return;
+   a.manualAnswers=arr(a.manualAnswers).filter(r=>r.id!==row.id).concat(row);
+   clearDraft(id);
+   if(currentInput()===input&&typeof startManualContent==='function')startManualContent(id);
+   notify('Ответ сохранён и отправлен РГ');
+  }catch(e){
+   if(state()?.user?.id!==owner)return;
+   let m=String(e?.message||'Ошибка отправки');
+   if(e.status===401||e.status===403||/permission denied|ACCESS_DENIED/i.test(m))m='Сессия недействительна. Скопируйте ответ и войдите повторно.';
+   else if(/MANAGER_NOT_ASSIGNED/.test(m))m='К вам не закреплён руководитель группы.';
+   else if(/ALREADY_PENDING|ALREADY_ACCEPTED/.test(m))m='Работа уже отправлена или принята. Обновите назначения.';
+   else if(/abort|network|fetch|вовремя/i.test(m))m='Нет подтверждения сохранения. Текст сохранён в черновике; проверьте соединение.';
+   notify(m);
+   if(currentInput()===input){
+    let el=document.getElementById('shManualSubmitError');
+    if(!el){el=document.createElement('p');el.id='shManualSubmitError';el.setAttribute('role','alert');el.style.color='var(--muted,#aaa)';input.insertAdjacentElement('afterend',el)}
+    el.textContent=m;
+   }
+  }finally{pending.delete(id);if(btn){btn.disabled=false;btn.textContent=old}}
+ }
+ function detectId(){const b=Array.from(document.querySelectorAll('#page-run button[onclick]')).find(b=>/submitManualAnswer\('[^']+'\)/.test(b.getAttribute('onclick')||''));return b?.getAttribute('onclick')?.match(/submitManualAnswer\('([^']+)'\)/)?.[1]}
+ function restore(){if(state()?.profile?.role!=='employee')return;const input=currentInput(),id=detectId();if(input&&id&&!input.value){try{input.value=sessionStorage.getItem(draftKey(id))||''}catch(_){}}}
+ document.addEventListener('input',e=>{if(e.target===currentInput()&&state()?.profile?.role==='employee'){const id=detectId();if(id)storeDraft(id,e.target.value)}});
+ document.addEventListener('click',e=>{
+  if(state()?.profile?.role!=='employee')return;
+  const b=e.target?.closest?.('button[onclick]'),id=b?.getAttribute('onclick')?.match(/^\s*submitManualAnswer\('([^']+)'\)\s*;?\s*$/)?.[1];
+  if(id){e.preventDefault();e.stopImmediatePropagation();submit(id)}
+ },true);
+ function init(){wrap();const run=document.getElementById('page-run');if(run)new MutationObserver(restore).observe(run,{childList:true,subtree:true});restore();document.addEventListener('visibilitychange',()=>{if(!document.hidden){wrap();refreshAi(true)}})}
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
 </script>
 </body>
 </html>
