@@ -206,5 +206,76 @@ window.addEventListener('message',function(e){
 document.addEventListener('keydown',function(e){if(overlay&&e.key==='Escape'){e.preventDefault();closeGames()}});
 })();
 </script>
+
+<script id="sh-employee-assignments-20261217">
+(function installEmployeeAssignments(build,markup){
+ if(window.__shEmployeeAssignments20261217)return;
+ window.__shEmployeeAssignments20261217=true;
+ let queued=false;
+ const state=()=>{try{return typeof S!=='undefined'?S:null}catch(_){return null}};
+ function paint(){
+  try{
+   const a=state(),home=document.getElementById('page-home'),bell=document.getElementById('page-notifications');
+   if(!home)return;
+   if(a?.profile?.role!=='employee'||!a.profile.login){home.querySelector('#shMyAssignments')?.remove();bell?.querySelector('#shMyAssignmentsShortcut')?.remove();return}
+   const view=build(a.assignments,a.profile.login,x=>{try{return typeof assignmentCompletedForUser==='function'&&assignmentCompletedForUser(x,a.profile.login,a.attempts||[])}catch(_){return false}});
+   let panel=home.querySelector('#shMyAssignments');
+   if(!panel){panel=document.createElement('section');panel.id='shMyAssignments';home.prepend(panel)}
+   const now=new Date(),today=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+   const html=markup(view,today);
+   if(panel.__shMarkup!==html){panel.innerHTML=html;panel.__shMarkup=html}
+   if(bell&&!bell.querySelector('#shMyAssignmentsShortcut')){
+    const button=document.createElement('button');button.id='shMyAssignmentsShortcut';button.className='btn secondary';button.type='button';button.textContent='Открыть мои назначения';button.dataset.shAssOpen='1';bell.prepend(button);
+   }
+  }catch(e){console.warn('SkillHub employee assignments display:',e)}
+ }
+ function schedule(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint()})}
+ const install=()=>{
+  const home=document.getElementById('page-home'),bell=document.getElementById('page-notifications');
+  if(!home)return;
+  const style=document.createElement('style');style.id='shMyAssignmentsStyle';style.textContent=`
+#shMyAssignments{margin:0 auto 18px;width:100%;max-width:1100px;box-sizing:border-box;display:grid;gap:12px;color:var(--ink,inherit)}
+.sh-my-ass-top,.sh-my-ass-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sh-my-ass-top h2{margin:0;font-size:22px}.sh-my-ass-card{background:var(--panel,#1c2028);border:1px solid var(--line,#39414d);border-radius:18px;padding:16px;min-width:0}
+.sh-my-ass-heading h3,.sh-my-ass-card>h3{margin:5px 0;font-size:18px}.sh-my-ass-heading small,.sh-my-ass-heading span,.sh-my-ass-copy small{color:var(--muted,#929aa5);font-size:12px;line-height:1.4}.sh-my-ass-heading>b{white-space:nowrap;color:var(--primary,#ffd21b)}
+.sh-my-ass-track{height:8px;background:var(--line,#39414d);border-radius:10px;overflow:hidden;margin:13px 0}.sh-my-ass-track i{height:100%;display:block;background:var(--primary,#ffd21b);border-radius:10px}
+.sh-my-ass-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line,#39414d)}.sh-my-ass-number{display:grid;place-items:center;flex:none;width:29px;height:29px;border:1px solid var(--line,#39414d);border-radius:9px;font-weight:800}.sh-my-ass-copy{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}.sh-my-ass-copy b{font-size:14px}.sh-my-ass-copy .sh-my-ass-done{color:#23a66b}.sh-my-ass-copy .sh-my-ass-late{color:#ef7777}.sh-my-ass-start{flex:none}.sh-my-ass-top .btn{flex:none}#shMyAssignmentsShortcut{margin:0 0 12px}
+@media(max-width:480px){.sh-my-ass-card{padding:12px}.sh-my-ass-row{gap:7px}.sh-my-ass-start{padding:8px!important}.sh-my-ass-top h2{font-size:19px}}
+`;
+  document.head.appendChild(style);
+  const observer=new MutationObserver(schedule);
+  observer.observe(home,{childList:true,subtree:true});if(bell)observer.observe(bell,{childList:true,subtree:true});
+  if(typeof renderHome==='function'){const base=renderHome;renderHome=function(){const r=base.apply(this,arguments);paint();return r}}
+  document.addEventListener('click',async e=>{
+   const t=e.target?.closest?.('[data-sh-ass-start],[data-sh-ass-refresh],[data-sh-ass-open]');
+   if(!t||state()?.profile?.role!=='employee')return;
+   if(t.hasAttribute('data-sh-ass-start')){try{startAssignment(t.dataset.shAssStart)}catch(err){console.warn(err);if(typeof toast==='function')toast('Не удалось открыть тренировку')}return}
+   if(t.hasAttribute('data-sh-ass-open')){if(typeof go==='function')go('home');paint();document.getElementById('shMyAssignments')?.scrollIntoView({block:'start'});return}
+   if(t.hasAttribute('data-sh-ass-refresh')){t.disabled=true;try{if(typeof syncAll==='function')await syncAll(true)}finally{t.disabled=false;paint()}}
+  });
+  paint();
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+})(function buildAssignmentView(rows,login,completed){
+ const groups=new Map(), singles=[];
+ for(const a of Array.isArray(rows)?rows:[]){
+  if(!a||a.status!=='active'||!Array.isArray(a.recipients)||!a.recipients.some(r=>r==='ALL'||String(r).trim().toLowerCase()===String(login).trim().toLowerCase()))continue;
+  const item={...a,done:!!completed(a)};
+  if(a.group_id){if(!groups.has(a.group_id))groups.set(a.group_id,[]);groups.get(a.group_id).push(item)}else singles.push(item);
+ }
+ const programs=[...groups.values()].map(items=>{items.sort((a,b)=>(Number(a.group_order)||0)-(Number(b.group_order)||0)||String(a.id).localeCompare(String(b.id)));return {id:items[0].group_id,title:items[0].group_title||'Программа обучения',due:items.map(x=>x.due).filter(Boolean).sort()[0]||'',created:items[0].created_at||'',items,done:items.filter(x=>x.done).length}});
+ programs.sort((a,b)=>Number(a.done===a.items.length)-Number(b.done===b.items.length)||String(b.created).localeCompare(String(a.created)));
+ singles.sort((a,b)=>Number(a.done)-Number(b.done)||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+ return {programs,singles};
+},function assignmentMarkup(view,today){
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v).split('-').reverse().join('.'):String(v||'');
+ const section=s=>({soft:'Soft Skills',hard:'Hard Skills',typing:'Скорость печати',needs:'Потребность'}[s]||s||'');
+ const row=(x,i)=>`<div class="sh-my-ass-row"><span class="sh-my-ass-number">${x.done?'✓':i+1}</span><div class="sh-my-ass-copy"><b>${esc(x.title||'Тренировка')}</b><small>${esc(section(x.section))}${x.topic&&x.topic!==x.title?' · '+esc(x.topic):''}${x.due?' · до '+esc(date(x.due)):''}${Number(x.target)>0?' · цель '+esc(x.target)+'%':''}</small><small class="${x.done?'sh-my-ass-done':x.due&&x.due<today?'sh-my-ass-late':''}">${x.done?'Выполнено':x.due&&x.due<today?'Просрочено':'К выполнению'}</small></div>${x.done?'':`<button type="button" class="btn secondary sh-my-ass-start" data-sh-ass-start="${esc(x.id)}">Начать</button>`}</div>`;
+ const bundles=view.programs.map(p=>`<article class="sh-my-ass-card"><div class="sh-my-ass-heading"><div><small>ПРОГРАММА ОБУЧЕНИЯ</small><h3>${esc(p.title)}</h3><span>${p.due?'Срок: '+esc(date(p.due)):'Без срока'}</span></div><b>${p.done} из ${p.items.length}</b></div><div class="sh-my-ass-track" role="progressbar" aria-valuemin="0" aria-valuemax="${p.items.length}" aria-valuenow="${p.done}" aria-label="Выполнено заданий"><i style="width:${Math.round(p.done/p.items.length*100)}%"></i></div><div>${p.items.map(row).join('')}</div></article>`).join('');
+ const singles=view.singles.length?`<article class="sh-my-ass-card"><h3>Отдельные задания</h3>${view.singles.map(row).join('')}</article>`:'';
+ return `<div class="sh-my-ass-top"><h2>Мои назначения</h2><button class="btn secondary" type="button" data-sh-ass-refresh>Обновить</button></div>${bundles}${singles||''}${!bundles&&!singles?'<div class="sh-my-ass-card">Активных назначений пока нет.</div>':''}`;
+});
+</script>
 </body>
 </html>
