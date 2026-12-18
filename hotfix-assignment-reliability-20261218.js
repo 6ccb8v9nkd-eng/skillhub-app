@@ -197,6 +197,52 @@
     };
     try{assignmentHtml=window.assignmentHtml}catch(_){}
   }
+
+  // AI outcomes are stored in soft_ai_sessions, not in attempts.
+  // Read actual completed sessions (RLS-scoped) rather than inventing a score.
+  const aiSessions=new Map();
+  const baseCompleted=window.assignmentCompletedForUser;
+  let aiLastRead=0,aiBusy=null;
+  window.assignmentCompletedForUser=function(a,login,attemptRows){
+    if(a?.section==='soft'&&String(a.topic||'').includes('ИИ')){
+      const since=Date.parse(a.created_at||0);
+      return arr(aiSessions.get(String(login))).some(t=>Number.isFinite(since)&&Date.parse(t.completed_at||0)>=since&&String(t.topic||'').includes('негатив'));
+    }
+    return typeof baseCompleted==='function'?baseCompleted.apply(this,arguments):false;
+  };
+  try{assignmentCompletedForUser=window.assignmentCompletedForUser}catch(_){}
+  async function loadAISessions(){
+    if(!S?.sb||!S?.user||!navigator.onLine)return;
+    const now=Date.now();
+    if(aiBusy)return aiBusy;
+    if(now-aiLastRead<20000)return;
+    aiLastRead=now;
+    aiBusy=(async()=>{
+      try{
+        const {data,error}=await S.sb.from('soft_ai_sessions')
+          .select('login,topic,created_at,completed_at')
+          .not('completed_at','is',null).order('completed_at',{ascending:false}).limit(300);
+        if(error)throw error;
+        aiSessions.clear();
+        for(const row of arr(data)){
+          const key=String(row.login||'');if(!aiSessions.has(key))aiSessions.set(key,[]);
+          aiSessions.get(key).push(row);
+        }
+        if(S?.currentPage==='home'&&typeof window.renderHome==='function')window.renderHome();
+      }catch(e){console.warn('SkillHub: completed AI session check unavailable',e)}
+    })();
+    try{await aiBusy}finally{aiBusy=null}
+  }
+  const baseSync=window.syncAll;
+  if(typeof baseSync==='function'){
+    window.syncAll=function(){
+      const r=baseSync.apply(this,arguments);
+      Promise.resolve(r).then(()=>loadAISessions()).catch(()=>{});
+      return r;
+    };
+    try{syncAll=window.syncAll}catch(_){}
+  }
+
   const st=document.createElement('style');st.textContent='.sh-safe-banner{border:1px solid #dcb66080;background:color-mix(in srgb,var(--primary) 6%,var(--panel));border-radius:16px;padding:12px 15px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.sh-safe-banner div{display:grid;gap:4px}.sh-safe-banner small{color:var(--muted);font-size:12px}.sh-safe-item-status{font-size:12px;color:var(--primary);font-weight:850;margin:10px 0 3px}@media(max-width:600px){.sh-safe-banner{flex-wrap:wrap}}';document.head.appendChild(st);
   // This is a safe asynchronous sync of existing, locally queued attempts.
   if(document.readyState==='complete')setTimeout(()=>{Promise.resolve(window.flushQueue()).catch(()=>{})},700);
