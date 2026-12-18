@@ -1,4 +1,4 @@
-const CACHE='skillhub-20261218-assignment-reliability-v1';
+const CACHE='skillhub-20261218-assignment-reliability-v2';
 const SHELL=[
   './',
   './index.html',
@@ -13,7 +13,7 @@ const SHELL=[
   './hotfix-assignment-compose-20261013.js?v=20261216_single_v2',
   './hotfix-assignment-recipients-20261013.js?v=20261216_picker_v1',
   './hotfix-assignment-programs-20261216.js?v=20261216_program_v2',
-  './hotfix-assignment-reliability-20261218.js?v=20261218_fix_v1',
+  './hotfix-assignment-reliability-20261218.js?v=20261218_fix_v2',
   './hotfix-instant-assignments-20261015.js?v=20261216_groups_v1',
   './manifest.webmanifest?v=20260930_v844',
   './icon-192-v718.png',
